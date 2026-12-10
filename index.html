@@ -20,33 +20,38 @@
         #status {
             position: fixed;
             top: max(12px, env(safe-area-inset-top));
-            left: 12px;
+            left: 50%;
             z-index: 9999;
+            transform: translateX(-50%);
             max-width: 80%;
             padding: 8px 12px;
             border-radius: 8px;
             background: rgba(0, 0, 0, .85);
             color: #fff;
             font-size: 13px;
+            text-align: center;
             pointer-events: none;
         }
 
-        /* Podgląd kamery i scena muszą wypełniać cały ekran telefonu. */
+        /* Kamera i scena zawsze zajmują cały ekran i są ustawione na środku. */
         a-scene,
         a-scene canvas,
         a-scene video {
             position: fixed !important;
-            inset: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
+            top: 50% !important;
+            left: 50% !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            height: 100dvh !important;
             margin: 0 !important;
             border: 0 !important;
-            display: block !important;
+            transform: translate(-50%, -50%) !important;
+            transform-origin: center center !important;
         }
         a-scene video {
             z-index: -1 !important;
             object-fit: cover !important;
-            object-position: center center !important;
+            object-position: 50% 50% !important;
         }
         a-scene canvas {
             z-index: 1 !important;
@@ -65,7 +70,6 @@
             <a-asset-item id="model-3d" src="./model.glb"></a-asset-item>
         </a-assets>
 
-        <!-- W repozytorium nie ma marker.patt. Użyj standardowego markera Hiro. -->
         <a-marker id="marker" preset="hiro">
             <a-entity id="kontener-skali" scale="5 5 5">
                 <a-gltf-model
@@ -100,23 +104,23 @@
 
             document.querySelectorAll("a-scene, a-scene video, a-scene canvas").forEach(element => {
                 element.style.position = "fixed";
-                element.style.top = "0";
-                element.style.left = "0";
+                element.style.top = "50%";
+                element.style.left = "50%";
                 element.style.width = width + "px";
                 element.style.height = height + "px";
                 element.style.margin = "0";
+                element.style.transform = "translate(-50%, -50%)";
+                element.style.transformOrigin = "center center";
             });
 
             document.querySelectorAll("a-scene video, video").forEach(video => {
                 video.style.objectFit = "cover";
-                video.style.objectPosition = "center center";
+                video.style.objectPosition = "50% 50%";
                 video.setAttribute("playsinline", "");
                 video.setAttribute("webkit-playsinline", "");
             });
 
-            if (sceneEl && sceneEl.camera && sceneEl.camera.el) {
-                window.dispatchEvent(new Event("resize"));
-            }
+            window.dispatchEvent(new Event("resize"));
         }
 
         function pokazStatus() {
