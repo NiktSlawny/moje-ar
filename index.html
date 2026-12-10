@@ -33,25 +33,23 @@
             pointer-events: none;
         }
 
-        /* Kamera i scena zawsze zajmują cały ekran i są ustawione na środku. */
+        /* Podgląd kamery wypełnia widoczny obszar ekranu i środkowany jest w każdym układzie. */
         a-scene,
         a-scene canvas,
         a-scene video {
             position: fixed !important;
-            top: 50% !important;
-            left: 50% !important;
-            width: 100vw !important;
-            height: 100vh !important;
+            inset: 0 !important;
+            width: 100dvw !important;
             height: 100dvh !important;
+            max-width: none !important;
+            max-height: none !important;
             margin: 0 !important;
             border: 0 !important;
-            transform: translate(-50%, -50%) !important;
-            transform-origin: center center !important;
+            object-position: 50% 50% !important;
         }
         a-scene video {
             z-index: -1 !important;
             object-fit: cover !important;
-            object-position: 50% 50% !important;
         }
         a-scene canvas {
             z-index: 1 !important;
@@ -99,18 +97,17 @@
 
         function dopasujWarstwyKamery() {
             const viewport = window.visualViewport;
-            const width = viewport ? Math.round(viewport.width) : window.innerWidth;
-            const height = viewport ? Math.round(viewport.height) : window.innerHeight;
+            const width = Math.max(1, Math.round(viewport ? viewport.width : window.innerWidth));
+            const height = Math.max(1, Math.round(viewport ? viewport.height : window.innerHeight));
 
             document.querySelectorAll("a-scene, a-scene video, a-scene canvas").forEach(element => {
                 element.style.position = "fixed";
-                element.style.top = "50%";
-                element.style.left = "50%";
+                element.style.inset = "0";
                 element.style.width = width + "px";
                 element.style.height = height + "px";
+                element.style.maxWidth = "none";
+                element.style.maxHeight = "none";
                 element.style.margin = "0";
-                element.style.transform = "translate(-50%, -50%)";
-                element.style.transformOrigin = "center center";
             });
 
             document.querySelectorAll("a-scene video, video").forEach(video => {
@@ -160,6 +157,7 @@
             kameraGotowa = true;
             dopasujWarstwyKamery();
             setTimeout(dopasujWarstwyKamery, 250);
+            setTimeout(dopasujWarstwyKamery, 1000);
             pokazStatus();
         });
         sceneEl.addEventListener("camera-error", () => {
@@ -174,6 +172,10 @@
 
         window.addEventListener("resize", dopasujWarstwyKamery);
         window.visualViewport?.addEventListener("resize", dopasujWarstwyKamery);
+        window.visualViewport?.addEventListener("scroll", dopasujWarstwyKamery);
+        window.screen?.orientation?.addEventListener("change", () => {
+            setTimeout(dopasujWarstwyKamery, 250);
+        });
         window.addEventListener("orientationchange", () => {
             setTimeout(dopasujWarstwyKamery, 250);
         });
