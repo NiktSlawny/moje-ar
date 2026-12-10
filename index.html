@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>Projekt AR</title>
     <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
@@ -17,6 +18,7 @@
             font-family: system-ui, sans-serif;
         }
         body { position: fixed; inset: 0; }
+
         #status {
             position: fixed;
             top: max(12px, env(safe-area-inset-top));
@@ -33,26 +35,47 @@
             pointer-events: none;
         }
 
-        /* Podgląd kamery wypełnia widoczny obszar ekranu i środkowany jest w każdym układzie. */
-        a-scene,
+        /* Safari wymaga pełnej obsługi atrybutów inline oraz warstw viewport. */
+        a-scene {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            margin: 0 !important;
+            border: 0 !important;
+            inset: 0;
+        }
+
         a-scene canvas,
         a-scene video {
             position: fixed !important;
-            inset: 0 !important;
-            width: 100dvw !important;
-            height: 100dvh !important;
-            max-width: none !important;
-            max-height: none !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
             margin: 0 !important;
             border: 0 !important;
-            object-position: 50% 50% !important;
+            transform: none !important;
         }
+
         a-scene video {
             z-index: -1 !important;
             object-fit: cover !important;
+            object-position: center center !important;
         }
+
         a-scene canvas {
             z-index: 1 !important;
+        }
+
+        @supports (height: 100dvh) {
+            a-scene,
+            a-scene canvas,
+            a-scene video {
+                width: 100vw !important;
+                height: 100dvh !important;
+            }
         }
     </style>
 </head>
@@ -60,9 +83,10 @@
     <div id="status" role="status" aria-live="polite">Uruchamiam kamerę…</div>
 
     <a-scene
+        embedded
         vr-mode-ui="enabled: false"
-        renderer="colorManagement: true; logarithmicDepthBuffer: true;"
-        arjs="sourceType: webcam; trackingMethod: best; debugUIEnabled: false;">
+        renderer="antialias: true; alpha: true; colorManagement: true; logarithmicDepthBuffer: true;"
+        arjs="sourceType: webcam; sourceWidth: 1280; sourceHeight: 960; trackingMethod: best; debugUIEnabled: false;">
 
         <a-assets timeout="30000">
             <a-asset-item id="model-3d" src="./model.glb"></a-asset-item>
@@ -85,7 +109,6 @@
     </a-scene>
 
     <script>
-        // Animacja: "brak" | "obrot" | "unoszenie" | "pulsowanie" | "skakanie"
         const ANIMACJA = { rodzaj: "brak", czasMs: 4000, sila: 0.4 };
 
         const obiektEl = document.querySelector("#obiekt");
@@ -95,34 +118,35 @@
         let modelGotowy = false;
         let kameraGotowa = false;
 
-        function dopasujWarstwyKamery() {
-            const viewport = window.visualViewport;
-            const width = Math.max(1, Math.round(viewport ? viewport.width : window.innerWidth));
-            const height = Math.max(1, Math.round(viewport ? viewport.height : window.innerHeight));
-
-            document.querySelectorAll("a-scene, a-scene video, a-scene canvas").forEach(element => {
-                element.style.position = "fixed";
-                element.style.inset = "0";
-                element.style.width = width + "px";
-                element.style.height = height + "px";
-                element.style.maxWidth = "none";
-                element.style.maxHeight = "none";
-                element.style.margin = "0";
-            });
-
-            document.querySelectorAll("a-scene video, video").forEach(video => {
-                video.style.objectFit = "cover";
-                video.style.objectPosition = "50% 50%";
+        function przygotujWarstwyKamery() {
+            document.querySelectorAll("a-scene video").forEach(video => {
+                video.muted = true;
+                video.playsInline = true;
+                video.setAttribute("muted", "");
+                video.setAttribute("autoplay", "");
                 video.setAttribute("playsinline", "");
                 video.setAttribute("webkit-playsinline", "");
+                video.style.position = "fixed";
+                video.style.top = "0";
+                video.style.left = "0";
+                video.style.width = "100%";
+                video.style.height = "100%";
+                video.style.objectFit = "cover";
+                video.style.objectPosition = "center center";
             });
 
-            window.dispatchEvent(new Event("resize"));
+            document.querySelectorAll("a-scene canvas").forEach(canvas => {
+                canvas.style.position = "fixed";
+                canvas.style.top = "0";
+                canvas.style.left = "0";
+                canvas.style.width = "100%";
+                canvas.style.height = "100%";
+            });
         }
 
         function pokazStatus() {
             if (!kameraGotowa) {
-                statusEl.textContent = "Zezwól przeglądarce na dostęp do kamery…";
+                statusEl.textContent = "Zezwól Safari na dostęp do kamery…";
             } else if (!modelGotowy) {
                 statusEl.textContent = "Kamera działa — wczytuję model…";
             } else {
@@ -134,6 +158,7 @@
         const czas = Math.max(300, Number(ANIMACJA.czasMs) || 4000);
         const sila = Math.max(0.05, Math.min(2, Number(ANIMACJA.sila) || 0.4));
         let animString = "";
+
         if (rodzaj === "unoszenie" || rodzaj === "skakanie") {
             animString = `property: position; from: 0 0 0; to: 0 ${sila} 0; dir: alternate; loop: true; dur: ${rodzaj === "skakanie" ? Math.round(czas / 2) : czas}; easing: easeInOutSine`;
         } else if (rodzaj === "pulsowanie") {
@@ -149,41 +174,44 @@
             modelGotowy = true;
             pokazStatus();
         });
+
         obiektEl.addEventListener("model-error", () => {
-            statusEl.textContent = "Nie udało się wczytać model.glb. Sprawdź, czy plik jest w katalogu głównym repozytorium.";
+            statusEl.textContent = "Nie udało się wczytać model.glb.";
         });
 
         sceneEl.addEventListener("camera-init", () => {
             kameraGotowa = true;
-            dopasujWarstwyKamery();
-            setTimeout(dopasujWarstwyKamery, 250);
-            setTimeout(dopasujWarstwyKamery, 1000);
+            przygotujWarstwyKamery();
+            setTimeout(przygotujWarstwyKamery, 300);
+            setTimeout(przygotujWarstwyKamery, 1000);
             pokazStatus();
         });
+
         sceneEl.addEventListener("camera-error", () => {
             statusEl.textContent = location.protocol !== "https:" && location.hostname !== "localhost"
-                ? "Kamera wymaga HTTPS. Otwórz stronę przez GitHub Pages (https://)."
-                : "Brak dostępu do kamery. Sprawdź uprawnienia witryny i użyj HTTPS.";
+                ? "Kamera w Safari wymaga HTTPS i GitHub Pages."
+                : "Safari nie ma dostępu do kamery. Sprawdź Uprawnienia kamery i mikrofonu w ustawieniach.";
         });
+
         markerEl.addEventListener("markerFound", () => {
             statusEl.textContent = "Marker Hiro wykryty";
         });
+
         markerEl.addEventListener("markerLost", pokazStatus);
 
-        window.addEventListener("resize", dopasujWarstwyKamery);
-        window.visualViewport?.addEventListener("resize", dopasujWarstwyKamery);
-        window.visualViewport?.addEventListener("scroll", dopasujWarstwyKamery);
-        window.screen?.orientation?.addEventListener("change", () => {
-            setTimeout(dopasujWarstwyKamery, 250);
-        });
+        window.addEventListener("resize", przygotujWarstwyKamery);
         window.addEventListener("orientationchange", () => {
-            setTimeout(dopasujWarstwyKamery, 250);
+            setTimeout(przygotujWarstwyKamery, 300);
         });
 
-        dopasujWarstwyKamery();
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) setTimeout(przygotujWarstwyKamery, 300);
+        });
+
+        przygotujWarstwyKamery();
 
         if (location.protocol !== "https:" && location.hostname !== "localhost") {
-            statusEl.textContent = "Kamera wymaga HTTPS. Otwórz stronę przez GitHub Pages (https://).";
+            statusEl.textContent = "Kamera w Safari wymaga HTTPS i GitHub Pages.";
         }
     </script>
 </body>
