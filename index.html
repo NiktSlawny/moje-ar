@@ -11,6 +11,7 @@
             width: 100%;
             height: 100%;
             margin: 0;
+            padding: 0;
             overflow: hidden;
             background: #000;
             font-family: system-ui, sans-serif;
@@ -29,18 +30,36 @@
             font-size: 13px;
             pointer-events: none;
         }
-        video { object-fit: cover !important; }
-        a-scene, canvas { position: fixed !important; inset: 0; }
+
+        /* Podgląd kamery i scena muszą wypełniać cały ekran telefonu. */
+        a-scene,
+        a-scene canvas,
+        a-scene video {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            margin: 0 !important;
+            border: 0 !important;
+        }
+        a-scene video {
+            z-index: -1 !important;
+            object-fit: cover !important;
+        }
+        a-scene canvas {
+            z-index: 1 !important;
+        }
     </style>
 </head>
 <body>
     <div id="status" role="status" aria-live="polite">Uruchamiam kamerę…</div>
 
     <a-scene
-        embedded
         vr-mode-ui="enabled: false"
         renderer="colorManagement: true; logarithmicDepthBuffer: true;"
-        arjs="sourceType: webcam; trackingMethod: best; debugUIEnabled: false;">
+        arjs="sourceType: webcam; sourceDisplayMode: stretch; trackingMethod: best; debugUIEnabled: false;">
 
         <a-assets timeout="30000">
             <a-asset-item id="model-3d" src="./model.glb"></a-asset-item>
@@ -73,6 +92,29 @@
         const statusEl = document.querySelector("#status");
         let modelGotowy = false;
         let kameraGotowa = false;
+
+        function dopasujWarstwyKamery() {
+            document.querySelectorAll("a-scene video, video").forEach(video => {
+                video.style.position = "fixed";
+                video.style.top = "0";
+                video.style.left = "0";
+                video.style.width = "100vw";
+                video.style.height = "100vh";
+                video.style.height = "100dvh";
+                video.style.objectFit = "cover";
+                video.setAttribute("playsinline", "");
+                video.setAttribute("webkit-playsinline", "");
+            });
+
+            document.querySelectorAll("a-scene canvas").forEach(canvas => {
+                canvas.style.position = "fixed";
+                canvas.style.top = "0";
+                canvas.style.left = "0";
+                canvas.style.width = "100vw";
+                canvas.style.height = "100vh";
+                canvas.style.height = "100dvh";
+            });
+        }
 
         function pokazStatus() {
             if (!kameraGotowa) {
@@ -109,11 +151,7 @@
 
         sceneEl.addEventListener("camera-init", () => {
             kameraGotowa = true;
-            // iOS wymaga playsinline dla wideo kamery.
-            document.querySelectorAll("video").forEach(video => {
-                video.setAttribute("playsinline", "");
-                video.setAttribute("webkit-playsinline", "");
-            });
+            dopasujWarstwyKamery();
             pokazStatus();
         });
         sceneEl.addEventListener("camera-error", () => {
@@ -125,6 +163,11 @@
             statusEl.textContent = "Marker Hiro wykryty";
         });
         markerEl.addEventListener("markerLost", pokazStatus);
+
+        window.addEventListener("resize", dopasujWarstwyKamery);
+        window.addEventListener("orientationchange", () => {
+            setTimeout(dopasujWarstwyKamery, 250);
+        });
 
         if (location.protocol !== "https:" && location.hostname !== "localhost") {
             statusEl.textContent = "Kamera wymaga HTTPS. Otwórz stronę przez GitHub Pages (https://).";
