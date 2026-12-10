@@ -35,27 +35,18 @@
             pointer-events: none;
         }
 
-        /* Safari wymaga pełnej obsługi atrybutów inline oraz warstw viewport. */
-        a-scene {
-            position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            margin: 0 !important;
-            border: 0 !important;
-            inset: 0;
-        }
-
+        /* Nie używaj transformacji ani marginesów do pozycjonowania warstw AR. */
+        a-scene,
         a-scene canvas,
         a-scene video {
             position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
             margin: 0 !important;
             border: 0 !important;
+            max-width: none !important;
+            max-height: none !important;
             transform: none !important;
         }
 
@@ -73,7 +64,6 @@
             a-scene,
             a-scene canvas,
             a-scene video {
-                width: 100vw !important;
                 height: 100dvh !important;
             }
         }
@@ -86,7 +76,7 @@
         embedded
         vr-mode-ui="enabled: false"
         renderer="antialias: true; alpha: true; colorManagement: true; logarithmicDepthBuffer: true;"
-        arjs="sourceType: webcam; sourceWidth: 1280; sourceHeight: 960; trackingMethod: best; debugUIEnabled: false;">
+        arjs="sourceType: webcam; trackingMethod: best; debugUIEnabled: false;">
 
         <a-assets timeout="30000">
             <a-asset-item id="model-3d" src="./model.glb"></a-asset-item>
@@ -115,36 +105,37 @@
         const markerEl = document.querySelector("#marker");
         const sceneEl = document.querySelector("a-scene");
         const statusEl = document.querySelector("#status");
+        const podlaczoneVideo = new WeakSet();
         let modelGotowy = false;
         let kameraGotowa = false;
+        let resizeZaplanowany = false;
 
-        function przygotujWarstwyKamery() {
-            document.querySelectorAll("a-scene video").forEach(video => {
-                video.muted = true;
-                video.playsInline = true;
-                video.setAttribute("muted", "");
-                video.setAttribute("autoplay", "");
-                video.setAttribute("playsinline", "");
-                video.setAttribute("webkit-playsinline", "");
-                video.style.position = "fixed";
-                video.style.top = "0";
-                video.style.left = "0";
-                video.style.width = "100%";
-                video.style.height = "100%";
-                video.style.objectFit = "cover";
-                video.style.objectPosition = "center center";
-            });
+        function dopasujRozmiarRenderera() {
+            resizeZaplanowany = false;
+            const viewport = window.visualViewport;
+            const width = Math.max(1, Math.round(viewport ? viewport.width : window.innerWidth));
+            const height = Math.max(1, Math.round(viewport ? viewport.height : window.innerHeight));
+            const renderer = sceneEl.renderer;
 
-            document.querySelectorAll("a-scene canvas").forEach(canvas => {
-                canvas.style.position = "fixed";
-                canvas.style.top = "0";
-                canvas.style.left = "0";
-                canvas.style.width = "100%";
-                canvas.style.height = "100%";
-            });
+            if (!renderer) return;
+
+            // false zachowuje rozmiary CSS z viewportu; renderer sam uwzględnia swój pixel ratio.
+            renderer.setSize(width, height, false);
+            const camera = sceneEl.camera;
+            if (camera && typeof camera.aspect === "number") {
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+            }
+        }
+
+        function zaplanujDopasowanieRenderera() {
+            if (resizeZaplanowany) return;
+            resizeZaplanowany = true;
+            requestAnimationFrame(dopasujRozmiarRenderera);
         }
 
         function pokazStatus() {
+            statusEl.hidden = false;
             if (!kameraGotowa) {
                 statusEl.textContent = "Zezwól Safari na dostęp do kamery…";
             } else if (!modelGotowy) {
@@ -153,6 +144,42 @@
                 statusEl.textContent = "Model gotowy — skieruj kamerę na marker Hiro.";
             }
         }
+
+        function strumienKameryGotowy() {
+            if (kameraGotowa) return;
+            kameraGotowa = true;
+            // Prompt o uprawnienia znika natychmiast, kiedy wideo faktycznie ruszy.
+            statusEl.hidden = true;
+            zaplanujDopasowanieRenderera();
+            setTimeout(zaplanujDopasowanieRenderera, 250);
+        }
+
+        function przygotujVideo(video) {
+            if (podlaczoneVideo.has(video)) return;
+            podlaczoneVideo.add(video);
+
+            video.muted = true;
+            video.defaultMuted = true;
+            video.playsInline = true;
+            video.setAttribute("muted", "");
+            video.setAttribute("autoplay", "");
+            video.setAttribute("playsinline", "");
+            video.setAttribute("webkit-playsinline", "");
+            video.style.objectFit = "cover";
+            video.style.objectPosition = "center center";
+
+            video.addEventListener("loadedmetadata", strumienKameryGotowy, { once: true });
+            video.addEventListener("playing", strumienKameryGotowy, { once: true });
+            if (video.readyState >= HTMLMediaElement.HAVE_METADATA) strumienKameryGotowy();
+        }
+
+        function przygotujWarstwyKamery() {
+            document.querySelectorAll("video").forEach(przygotujVideo);
+            zaplanujDopasowanieRenderera();
+        }
+
+        const obserwatorVideo = new MutationObserver(przygotujWarstwyKamery);
+        obserwatorVideo.observe(document.documentElement, { childList: true, subtree: true });
 
         const rodzaj = String(ANIMACJA.rodzaj || "brak").toLowerCase().trim();
         const czas = Math.max(300, Number(ANIMACJA.czasMs) || 4000);
@@ -172,38 +199,40 @@
 
         obiektEl.addEventListener("model-loaded", () => {
             modelGotowy = true;
-            pokazStatus();
+            if (!kameraGotowa) pokazStatus();
         });
 
         obiektEl.addEventListener("model-error", () => {
+            statusEl.hidden = false;
             statusEl.textContent = "Nie udało się wczytać model.glb.";
         });
 
         sceneEl.addEventListener("camera-init", () => {
-            kameraGotowa = true;
             przygotujWarstwyKamery();
+            // camera-init może wystąpić przed metadata; sprawdź ponownie po utworzeniu wideo.
             setTimeout(przygotujWarstwyKamery, 300);
             setTimeout(przygotujWarstwyKamery, 1000);
-            pokazStatus();
         });
 
         sceneEl.addEventListener("camera-error", () => {
+            statusEl.hidden = false;
             statusEl.textContent = location.protocol !== "https:" && location.hostname !== "localhost"
                 ? "Kamera w Safari wymaga HTTPS i GitHub Pages."
                 : "Safari nie ma dostępu do kamery. Sprawdź Uprawnienia kamery i mikrofonu w ustawieniach.";
         });
 
         markerEl.addEventListener("markerFound", () => {
+            statusEl.hidden = false;
             statusEl.textContent = "Marker Hiro wykryty";
         });
 
         markerEl.addEventListener("markerLost", pokazStatus);
 
-        window.addEventListener("resize", przygotujWarstwyKamery);
+        window.addEventListener("resize", zaplanujDopasowanieRenderera);
+        window.visualViewport?.addEventListener("resize", zaplanujDopasowanieRenderera);
         window.addEventListener("orientationchange", () => {
-            setTimeout(przygotujWarstwyKamery, 300);
+            setTimeout(zaplanujDopasowanieRenderera, 300);
         });
-
         document.addEventListener("visibilitychange", () => {
             if (!document.hidden) setTimeout(przygotujWarstwyKamery, 300);
         });
