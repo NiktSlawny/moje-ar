@@ -36,17 +36,17 @@
         a-scene canvas,
         a-scene video {
             position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            width: 100vw !important;
-            height: 100vh !important;
-            height: 100dvh !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
             margin: 0 !important;
             border: 0 !important;
+            display: block !important;
         }
         a-scene video {
             z-index: -1 !important;
             object-fit: cover !important;
+            object-position: center center !important;
         }
         a-scene canvas {
             z-index: 1 !important;
@@ -59,7 +59,7 @@
     <a-scene
         vr-mode-ui="enabled: false"
         renderer="colorManagement: true; logarithmicDepthBuffer: true;"
-        arjs="sourceType: webcam; sourceDisplayMode: stretch; trackingMethod: best; debugUIEnabled: false;">
+        arjs="sourceType: webcam; trackingMethod: best; debugUIEnabled: false;">
 
         <a-assets timeout="30000">
             <a-asset-item id="model-3d" src="./model.glb"></a-asset-item>
@@ -94,26 +94,29 @@
         let kameraGotowa = false;
 
         function dopasujWarstwyKamery() {
+            const viewport = window.visualViewport;
+            const width = viewport ? Math.round(viewport.width) : window.innerWidth;
+            const height = viewport ? Math.round(viewport.height) : window.innerHeight;
+
+            document.querySelectorAll("a-scene, a-scene video, a-scene canvas").forEach(element => {
+                element.style.position = "fixed";
+                element.style.top = "0";
+                element.style.left = "0";
+                element.style.width = width + "px";
+                element.style.height = height + "px";
+                element.style.margin = "0";
+            });
+
             document.querySelectorAll("a-scene video, video").forEach(video => {
-                video.style.position = "fixed";
-                video.style.top = "0";
-                video.style.left = "0";
-                video.style.width = "100vw";
-                video.style.height = "100vh";
-                video.style.height = "100dvh";
                 video.style.objectFit = "cover";
+                video.style.objectPosition = "center center";
                 video.setAttribute("playsinline", "");
                 video.setAttribute("webkit-playsinline", "");
             });
 
-            document.querySelectorAll("a-scene canvas").forEach(canvas => {
-                canvas.style.position = "fixed";
-                canvas.style.top = "0";
-                canvas.style.left = "0";
-                canvas.style.width = "100vw";
-                canvas.style.height = "100vh";
-                canvas.style.height = "100dvh";
-            });
+            if (sceneEl && sceneEl.camera && sceneEl.camera.el) {
+                window.dispatchEvent(new Event("resize"));
+            }
         }
 
         function pokazStatus() {
@@ -152,6 +155,7 @@
         sceneEl.addEventListener("camera-init", () => {
             kameraGotowa = true;
             dopasujWarstwyKamery();
+            setTimeout(dopasujWarstwyKamery, 250);
             pokazStatus();
         });
         sceneEl.addEventListener("camera-error", () => {
@@ -165,9 +169,12 @@
         markerEl.addEventListener("markerLost", pokazStatus);
 
         window.addEventListener("resize", dopasujWarstwyKamery);
+        window.visualViewport?.addEventListener("resize", dopasujWarstwyKamery);
         window.addEventListener("orientationchange", () => {
             setTimeout(dopasujWarstwyKamery, 250);
         });
+
+        dopasujWarstwyKamery();
 
         if (location.protocol !== "https:" && location.hostname !== "localhost") {
             statusEl.textContent = "Kamera wymaga HTTPS. Otwórz stronę przez GitHub Pages (https://).";
